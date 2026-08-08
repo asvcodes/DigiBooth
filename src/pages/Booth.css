@@ -1,0 +1,78 @@
+.booth-layout {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+}
+
+.camera-strip {
+  display: flex;
+  gap: 12px;
+}
+
+.camera-frame {
+  width: 200px;
+  height: 260px;
+  background: #000;
+  border-radius: 12px;
+}
+
+.sticker-tray {
+  width: 120px;
+  height: 300px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+  padding: 8px;
+  background: rgba(255,255,255,0.1);
+  border-radius: 12px;
+}
+
+.sticker {
+  width: 80px;
+  cursor: grab;
+}
+
+.booth-layout {
+  display: flex;
+  gap: 16px;
+  width: 100%;
+  max-width: 1200px;
+  padding: 12px;
+  box-sizing: border-box;
+}
+
+/* 📱 MOBILE (default) */
+.booth-layout {
+  flex-direction: column;
+  align-items: center;
+}
+
+/* Make camera responsive */
+.booth-layout > * {
+  width: 100%;
+  max-width: 100%;
+}
+
+/* Prevent overflow */
+canvas,
+video,
+img {
+  max-width: 100%;
+  height: auto;
+}
+
+/* 🖥️ DESKTOP */
+@media (min-width: 768px) {
+  .booth-layout {
+    flex-direction: row;
+    align-items: flex-start;
+    justify-content: center;
+  }
+
+  .booth-layout > * {
+    width: auto;
+  }
+}
+

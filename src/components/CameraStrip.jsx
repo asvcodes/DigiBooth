@@ -7,7 +7,7 @@ const FRAME_H = 500
 
 export default function CameraStrip({
   background,
-  stickers,
+  stickers = [],
   onSelectSticker,
 }) {
   const videoRef = useRef(null)

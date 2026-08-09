@@ -1,27 +1,51 @@
 .theme-page {
   min-height: 100vh;
-  padding: 40px;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
   background: #0f172a;
+  padding: 24px;
+  box-sizing: border-box;
+}
+
+.theme-title {
   color: white;
+  margin-bottom: 32px;
+  font-size: clamp(24px, 4vw, 40px);
   text-align: center;
 }
 
 .theme-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(3, 1fr);
   gap: 24px;
-  margin-top: 40px;
+  width: 100%;
+  max-width: 1000px;
+}
+
+@media (max-width: 768px) {
+  .theme-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 480px) {
+  .theme-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 .theme-card {
-  height: 180px;
-  background-size: cover;
-  background-position: center;
+  height: 160px;
   border-radius: 16px;
   cursor: pointer;
+  background-size: cover;
+  background-position: center;
   position: relative;
   overflow: hidden;
-  transition: transform 0.3s ease;
+  transition: transform 0.2s ease;
 }
 
 .theme-card:hover {
@@ -31,10 +55,19 @@
 .theme-overlay {
   position: absolute;
   inset: 0;
-  background: rgba(0, 0, 0, 0.35);
+  background: linear-gradient(to bottom, rgba(0, 0, 0, 0.15), rgba(0, 0, 0, 0.35));
+}
+
+.theme-card-text {
+  position: absolute;
+  inset: 0;
   display: flex;
-  align-items: center;
   justify-content: center;
+  align-items: center;
+  color: white;
   font-size: 22px;
   font-weight: bold;
+  text-transform: capitalize;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
 }
+

@@ -7,12 +7,11 @@ const FRAME_H = 500
 
 export default function CameraStrip({
   background,
-  stickers,
+  stickers = [],
   onSelectSticker,
 }) {
   const videoRef = useRef(null)
   const canvasRef = useRef(null)
-  const containerRef = useRef(null)
   const fileInputRef = useRef(null)
   const previewRefs = useRef([])
   const [videoReady, setVideoReady] = useState(false)
@@ -57,6 +56,8 @@ useEffect(() => {
   
 
 
+  const stripRef = useRef(null)
+
   const capture = (index) => {
     const video = videoRef.current
     if (!video.videoWidth) return
@@ -84,15 +85,11 @@ useEffect(() => {
     }
 
     ctx.save()
-
-// mirror horizontally
-ctx.translate(FRAME_W, 0)
-ctx.scale(-1, 1)
-
-ctx.drawImage(video, sx, sy, sw, sh, 0, 0, FRAME_W, FRAME_H)
-
-ctx.restore()
-
+    // mirror horizontally
+    ctx.translate(FRAME_W, 0)
+    ctx.scale(-1, 1)
+    ctx.drawImage(video, sx, sy, sw, sh, 0, 0, FRAME_W, FRAME_H)
+    ctx.restore()
 
     setShots(p => {
       const c = [...p]
@@ -125,45 +122,41 @@ ctx.restore()
     r.readAsDataURL(file)
   }
 
-  // ✅ MODIFIED INTERNALLY (LOGIC SAME + COUNTDOWN)
   const startAutoCapture = async () => {
-  if (autoMode) return
+    if (autoMode) return
 
-  setAutoMode(true)
+    setAutoMode(true)
 
-  const delay =
-    delayMode === "custom"
-      ? Number(customDelay) || 3
-      : Number(delayMode)
+    const delay =
+      delayMode === "custom"
+        ? Number(customDelay) || 3
+        : Number(delayMode)
 
-  for (let i = 0; i < 3; i++) {
-    // 🔥 ALWAYS PREVIEW
-    setActive(i)
+    for (let i = 0; i < 3; i++) {
+      setActive(i)
 
-    let t = delay
-    setCountdown(t)
+      let t = delay
+      setCountdown(t)
 
-    await new Promise(resolve => {
-      const interval = setInterval(() => {
-        t--
-        if (t === 0) {
-          clearInterval(interval)
-          setCountdown(null)
-          resolve()
-        } else {
-          setCountdown(t)
-        }
-      }, 1000)
-    })
+      await new Promise(resolve => {
+        const interval = setInterval(() => {
+          t--
+          if (t === 0) {
+            clearInterval(interval)
+            setCountdown(null)
+            resolve()
+          } else {
+            setCountdown(t)
+          }
+        }, 1000)
+      })
 
-    // 🔥 ALWAYS CAPTURE (RETAKE)
-    capture(i)
+      capture(i)
+    }
+
+    setActive(null)
+    setAutoMode(false)
   }
-
-  setActive(null)
-  setAutoMode(false)
-}
-
 
   const downloadStrip = async () => {
     if (shots.some(s => !s)) {
@@ -171,36 +164,49 @@ ctx.restore()
       return
     }
 
-    const el = containerRef.current
-    const prevHeight = el.style.height
-    el.style.height = `${window.innerHeight}px`
+    const el = stripRef.current
+    if (!el) return
 
-    await new Promise(r => requestAnimationFrame(r))
-// remove selection borders temporarily
-const selectedBoxes = el.querySelectorAll("[data-sticker-box]")
-selectedBoxes.forEach(box => {
-  box.dataset.prevBorder = box.style.border
-  box.style.border = "none"
-})
+    // remove selection borders temporarily
+    const selectedBoxes = el.querySelectorAll("[data-sticker-box]")
+    selectedBoxes.forEach(box => {
+      box.dataset.prevBorder = box.style.border
+      box.style.border = "none"
+    })
 
     const canvas = await html2canvas(el, {
-  useCORS: true,
-  backgroundColor: null,
-  scale: 2,
-  windowWidth: document.documentElement.scrollWidth,
-  windowHeight: window.innerHeight,
+      useCORS: true,
+      backgroundColor: null,
+      scale: 3,
+      scrollX: 0,
+      scrollY: 0,
+      x: 0,
+      y: 0,
+      width: el.offsetWidth,
+      height: el.offsetHeight,
+      ignoreElements: (el) =>
+        el.classList?.contains("export-hide"),
+    })
 
-  ignoreElements: (el) =>
-    el.classList?.contains("export-hide"),
-})
-selectedBoxes.forEach(box => {
-  box.style.border = box.dataset.prevBorder || ""
-  delete box.dataset.prevBorder
-})
+    selectedBoxes.forEach(box => {
+      box.style.border = box.dataset.prevBorder || ""
+      delete box.dataset.prevBorder
+    })
 
-    el.style.height = prevHeight
+    const outputCanvas = document.createElement("canvas")
+    outputCanvas.width = 1000
+    outputCanvas.height = 2000
+    const ctx = outputCanvas.getContext("2d")
+    if (ctx) {
+      ctx.imageSmoothingEnabled = true
+      ctx.imageSmoothingQuality = "high"
+      ctx.drawImage(canvas, 0, 0, 1000, 2000)
+    }
 
-    canvas.toBlob(blob => {
+    const exportCanvas = ctx ? outputCanvas : canvas
+
+    exportCanvas.toBlob(blob => {
+      if (!blob) return
       const a = document.createElement("a")
       a.href = URL.createObjectURL(blob)
       a.download = "photobooth-strip.png"
@@ -211,63 +217,45 @@ selectedBoxes.forEach(box => {
 
   return (
     <div
-      ref={containerRef}
-      id="sticker-canvas"
       style={{
-        position: "relative",
-        minHeight: "100vh",
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
         width: "100%",
-        maxWidth: 600,
-        margin: "0 auto",
-        overflowX: "hidden",
+        padding: "20px 10px 40px",
+        boxSizing: "border-box",
       }}
     >
-      {/* 🔥 FULL THEME BACKGROUND */}
-      <div
+      <video
+        ref={videoRef}
+        onLoadedMetadata={() => setVideoReady(true)}
+        autoPlay
+        playsInline
+        muted
         style={{
           position: "absolute",
-          inset: 0,
-          backgroundImage: `url(${background})`,
-          backgroundSize: "cover",
-          backgroundPosition: "center",
-          zIndex: 0,
-          pointerEvents: "none",
+          width: 0,
+          height: 0,
+          overflow: "hidden",
         }}
       />
 
-      {/* CONTENT */}
+      {/* TOP CONTROLS TOOLBAR (OUTSIDE PHOTO STRIP CARD) */}
       <div
+        data-html2canvas-ignore
         style={{
-          position: "relative",
-          zIndex: 1,
-          padding: 20,
           display: "flex",
           flexDirection: "column",
           alignItems: "center",
-          pointerEvents: "none",
+          gap: 12,
+          marginBottom: 24,
+          zIndex: 10,
         }}
       >
-        <video
-          ref={videoRef}
-          onLoadedMetadata={() => setVideoReady(true)}
-          autoPlay
-          playsInline
-          muted
-          style={{
-            position: "absolute",
-            width: 0,
-            height: 0,
-            overflow: "hidden",
-          }}
-        />
-
-        {/* DOWNLOAD */}
+        {/* DOWNLOAD BUTTON */}
         <button
-          data-html2canvas-ignore
           onClick={downloadStrip}
           style={{
-            pointerEvents: "auto",
-            marginTop: 20,
             padding: "14px 28px",
             fontSize: 18,
             fontWeight: "bold",
@@ -275,6 +263,8 @@ selectedBoxes.forEach(box => {
             color: "#fff",
             border: "none",
             borderRadius: 8,
+            cursor: "pointer",
+            boxShadow: "0 4px 12px rgba(37, 99, 235, 0.3)",
           }}
         >
           Download Photo Strip
@@ -282,24 +272,22 @@ selectedBoxes.forEach(box => {
 
         {/* AUTO CONTROLS */}
         <div
-          data-html2canvas-ignore
           style={{
-            marginBottom: 18,
-            padding: 10,
+            padding: "10px 16px",
             background: "rgba(128, 223, 199, 0.95)",
             borderRadius: 8,
-            marginTop: 20,
             display: "flex",
+            alignItems: "center",
             gap: 12,
-            pointerEvents: "auto",
           }}
         >
-          <span>Auto Capture</span>
+          <span style={{ fontWeight: 600, color: "#111" }}>Auto Capture</span>
 
           <select
             value={delayMode}
             onChange={e => setDelayMode(e.target.value)}
             disabled={autoMode}
+            style={{ padding: "4px 8px", borderRadius: 4 }}
           >
             <option value="3">3 sec</option>
             <option value="5">5 sec</option>
@@ -312,196 +300,274 @@ selectedBoxes.forEach(box => {
               value={customDelay}
               onChange={e => setCustomDelay(e.target.value)}
               placeholder="sec"
-              style={{ width: 80 }}
+              style={{ width: 60, padding: "4px 8px", borderRadius: 4 }}
             />
           )}
 
-          <button onClick={startAutoCapture} disabled={autoMode}>
+          <button
+            onClick={startAutoCapture}
+            disabled={autoMode}
+            style={{
+              background: "#059669",
+              color: "#fff",
+              border: "none",
+              padding: "6px 14px",
+              borderRadius: 6,
+              cursor: "pointer",
+            }}
+          >
             Start Auto
           </button>
         </div>
+      </div>
 
-        {/* PHOTO STRIP */}
+      {/* PHOTO STRIP CARD (1:2 ASPECT RATIO TARGET FOR EXPORT) */}
+      <div
+        ref={stripRef}
+        id="sticker-canvas"
+        style={{
+          position: "relative",
+          width: "100%",
+          maxWidth: 450,
+          height: 900,
+          borderRadius: 16,
+          boxShadow: "0 12px 36px rgba(0, 0, 0, 0.35)",
+          overflow: "hidden",
+          boxSizing: "border-box",
+          paddingTop: 25,
+          paddingBottom: 56.25,
+          paddingLeft: 20,
+          paddingRight: 20,
+          display: "flex",
+          flexDirection: "column",
+          gap: 20,
+          margin: "0 auto",
+        }}
+      >
+        {/* THEME BACKGROUND IMAGE */}
         <div
           style={{
-            display: "flex",
-            flexDirection: "column",
-            gap: 20,
-            width: "100%",
-            maxWidth: 600,
+            position: "absolute",
+            inset: 0,
+            backgroundImage: `url(${background})`,
+            backgroundSize: "cover",
+            backgroundPosition: "center",
+            zIndex: 0,
+            pointerEvents: "none",
           }}
-        >
-          {shots.map((shot, i) => (
-            <div
-              key={i}
+        />
+
+        {/* 3 PHOTO FRAMES */}
+        {shots.map((shot, i) => (
+          <div
+            key={i}
+            style={{
+              position: "relative",
+              zIndex: 1,
+              width: "100%",
+              aspectRatio: `${FRAME_W} / ${FRAME_H}`,
+              background: "#fff",
+              borderRadius: 8,
+              overflow: "hidden",
+              boxShadow: "0 2px 8px rgba(0, 0, 0, 0.15)",
+            }}
+          >
+            {/* PREVIEW VIDEO */}
+            <video
+              autoPlay
+              playsInline
+              muted
+              ref={el => (previewRefs.current[i] = el)}
               style={{
+                position: "absolute",
+                inset: 0,
+                width: "100%",
+                height: "100%",
+                objectFit: "cover",
+                transform: "scaleX(-1)",
+                opacity: active === i ? 1 : 0,
+                transition: "opacity 0.15s linear",
+              }}
+            />
+
+            {/* CAPTURED IMAGE */}
+            {shot && (
+              <img
+                src={shot}
+                alt=""
+                style={{
+                  position: "absolute",
+                  inset: 0,
+                  width: "100%",
+                  height: "100%",
+                  objectFit: "cover",
+                  opacity: active === i ? 0 : 1,
+                  transition: "opacity 0.15s linear",
+                }}
+              />
+            )}
+
+            {/* EMPTY STATE */}
+            {!shot && active !== i && (
+              <div
+                style={{
+                  position: "absolute",
+                  inset: 0,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  color: "#9ca3af",
+                  fontWeight: 600,
+                  fontSize: 16,
+                }}
+              >
+                Empty
+              </div>
+            )}
+
+            {/* COUNTDOWN OVERLAY */}
+            {active === i && (
+              <div
+                style={{
+                  position: "absolute",
+                  inset: 0,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  fontSize: 72,
+                  fontWeight: 800,
+                  color: "#fff",
+                  background: "rgba(0,0,0,0.5)",
+                  pointerEvents: "none",
+                  zIndex: 20,
+                  opacity: countdown ? 1 : 0,
+                  transition: "opacity 0.2s ease",
+                }}
+              >
+                {countdown}
+              </div>
+            )}
+
+            {/* ACTION BUTTONS OVERLAY (HIDDEN ON EXPORT) */}
+            <div
+              data-html2canvas-ignore
+              style={{
+                position: "absolute",
+                bottom: 10,
+                left: "50%",
+                transform: "translateX(-50%)",
                 display: "flex",
-                flexDirection: "column",
-                alignItems: "center",
-                gap: 12,
+                gap: 8,
+                zIndex: 25,
+                pointerEvents: "auto",
+                background: "rgba(0, 0, 0, 0.55)",
+                backdropFilter: "blur(4px)",
+                padding: "4px 8px",
+                borderRadius: 8,
               }}
             >
-              <div
-                style={{
-                  width: "100%",
-                  maxWidth: 420,
-                  aspectRatio: `${FRAME_W} / ${FRAME_H}`,
-                  margin: "0 auto",
-                  background: "#fff",
-                  position: "relative",
-                  overflow: "hidden",
-                }}
-              >
-                {/* VIDEO (always mounted, no flicker) */}
-{/* VIDEO (always mounted, no flicker) */}
-<video
-  autoPlay
-  playsInline
-  muted
-  ref={el => (previewRefs.current[i] = el)}
-
-  style={{
-    position: "absolute",
-    inset: 0,
-    width: "100%",
-    height: "100%",
-    objectFit: "cover",
-    transform: "scaleX(-1)",
-    opacity: active === i ? 1 : 0,
-    transition: "opacity 0.15s linear",
-  }}
-/>
-
-{/* IMAGE */}
-{shot && (
-  <img
-    src={shot}
-    alt=""
-    style={{
-      position: "absolute",
-      inset: 0,
-      width: "100%",
-      height: "100%",
-      objectFit: "cover",
-      opacity: active === i ? 0 : 1,   // 👈 ADD THIS
-      transition: "opacity 0.15s linear",
-    }}
-  />
-)}
-
-{/* EMPTY STATE */}
-{!shot && active !== i && <span>Empty</span>}
-
-                {/* ✅ COUNTDOWN OVERLAY (ONLY VISUAL ADDITION) */}
-                {active === i && (
-                  <div
-                    style={{
-                      position: "absolute",
-                      inset: 0,
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      fontSize: 72,
-                      fontWeight: 800,
-                      color: "#fff",
-                      background: "rgba(0,0,0,0.0.5)",
-                      pointerEvents: "none",
-                      zIndex: 20,
-                      opacity: countdown ? 1 : 0,
-                      transition: "opacity 0.2s ease",
-                    }}
-                  >
-                    {countdown}
-                  </div>
-                )}
-              </div>
-
-              <div
-                data-html2canvas-ignore
-                style={{
-                  display: "flex",
-                  flexDirection: "row",
-                  gap: 12,
-                  justifyContent: "center",
-                  pointerEvents: "auto",
-                }}
-              >
-                {!shot && active !== i && (
-                  <button
-                    style={{ background: "#2563eb", color: "#fff" }}
-                    onClick={() => {
-  setActive(i)
-  setTimeout(() => {}, 0)
-}}
-
-                  >
-                    Start
-                  </button>
-                )}
-
-                {active === i && (
-                  <>
-                    <button
-                    style={{ background: "#2563eb", color: "#fff" }}
-  disabled={!videoReady}
-  onClick={() => capture(i)}
->
-  Capture
-</button>
-
-                    <button
-                      style={{ background: "#2563eb", color: "#fff" }}
-                      onClick={() => fileInputRef.current.click()}
-                    >
-                      Upload
-                    </button>
-                    <input
-                      ref={fileInputRef}
-                      type="file"
-                      accept="image/*"
-                      hidden
-                      onChange={e => upload(i, e.target.files[0])}
-                    />
-                  </>
-                )}
-
-              {shot && (
+              {!shot && active !== i && (
                 <button
-                  style={{ background: "#2563eb", color: "#fff" }}
+                  style={{
+                    background: "#2563eb",
+                    color: "#fff",
+                    border: "none",
+                    padding: "6px 12px",
+                    borderRadius: 6,
+                    fontSize: 13,
+                    fontWeight: 600,
+                    cursor: "pointer",
+                  }}
+                  onClick={() => setActive(i)}
+                >
+                  Start
+                </button>
+              )}
+
+              {active === i && (
+                <>
+                  <button
+                    style={{
+                      background: "#2563eb",
+                      color: "#fff",
+                      border: "none",
+                      padding: "6px 12px",
+                      borderRadius: 6,
+                      fontSize: 13,
+                      fontWeight: 600,
+                      cursor: "pointer",
+                    }}
+                    disabled={!videoReady}
+                    onClick={() => capture(i)}
+                  >
+                    Capture
+                  </button>
+
+                  <button
+                    style={{
+                      background: "#4b5563",
+                      color: "#fff",
+                      border: "none",
+                      padding: "6px 12px",
+                      borderRadius: 6,
+                      fontSize: 13,
+                      fontWeight: 600,
+                      cursor: "pointer",
+                    }}
+                    onClick={() => fileInputRef.current.click()}
+                  >
+                    Upload
+                  </button>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/*"
+                    hidden
+                    onChange={e => upload(i, e.target.files[0])}
+                  />
+                </>
+              )}
+
+              {shot && active !== i && (
+                <button
+                  style={{
+                    background: "#ea580c",
+                    color: "#fff",
+                    border: "none",
+                    padding: "6px 12px",
+                    borderRadius: 6,
+                    fontSize: 13,
+                    fontWeight: 600,
+                    cursor: "pointer",
+                  }}
                   onClick={() => retake(i)}
                 >
                   Retake
                 </button>
               )}
-              </div>
             </div>
-          ))}
-        </div>
+          </div>
+        ))}
 
         <canvas ref={canvasRef} hidden />
-      </div>
 
-      {/* GLOBAL STICKERS */}
-      <div
-        style={{
-          display: "flex",
-          gap: 14,
-          justifyContent: "center",
-          flexWrap: "wrap",
-          maxWidth: "100%",
-          position: "absolute",
-          inset: 0,
-          zIndex: 30,
-          pointerEvents: "none",
-        }}
-      >
-        {stickers.map(sticker => (
-          <Sticker
-            key={sticker.id}
-            sticker={sticker}
-            onSelect={onSelectSticker}
-          />
-        ))}
+        {/* GLOBAL STICKERS (RELATIVE TO PHOTO STRIP CARD) */}
+        <div
+          style={{
+            position: "absolute",
+            inset: 0,
+            zIndex: 30,
+            pointerEvents: "none",
+          }}
+        >
+          {stickers.map(sticker => (
+            <Sticker
+              key={sticker.id}
+              sticker={sticker}
+              onSelect={onSelectSticker}
+            />
+          ))}
+        </div>
       </div>
     </div>
   )

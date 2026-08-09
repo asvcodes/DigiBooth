@@ -10,10 +10,6 @@ export default function StickerEditor() {
   const [activeStickers, setActiveStickers] = useState([])
   const [selectedStickerId, setSelectedStickerId] = useState(null)
 
-  if (!selectedTheme) {
-    return <div>Theme not found</div>
-  }
-
   // create a NEW sticker every time (duplicates allowed)
   const addSticker = (src) => {
     setActiveStickers(prev => [
@@ -45,6 +41,10 @@ export default function StickerEditor() {
     window.addEventListener("keydown", handleKey)
     return () => window.removeEventListener("keydown", handleKey)
   }, [selectedStickerId])
+
+  if (!selectedTheme) {
+    return <div>Theme not found</div>
+  }
 
   return (
     <div

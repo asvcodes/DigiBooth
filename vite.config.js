@@ -3,7 +3,7 @@ import react from "@vitejs/plugin-react-swc"
 
 export default defineConfig({
   plugins: [react()],
-  base: "/photobooth-website/",
+  base: "/herBooth/",
   build: {
     sourcemap: false
   }

@@ -21,7 +21,6 @@ export default function Booth() {
     <div
       style={{
         minHeight: "100vh",
-        
         display: "flex",
         flexDirection: "column",
         alignItems: "center",
@@ -29,22 +28,12 @@ export default function Booth() {
         gap: 20,
       }}
     >
-      {/* Booth mode = no stickers */}
-      <CameraStrip
-  background={selectedTheme.background}
-  stickerMode={location.pathname.endsWith("/stickers")}
-/>
-    <div className="booth-layout">
-      <CameraStrip />
-      <StickerTray />
-    </div>
-
+      <CameraStrip background={selectedTheme.background} />
 
       <div style={{ display: "flex", gap: 12 }}>
         <button onClick={() => navigate(`/booth/${theme}/stickers`)}>
           Add Stickers
         </button>
-
       </div>
     </div>
   )

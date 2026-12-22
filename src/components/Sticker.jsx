@@ -1,136 +1,81 @@
-import { useState, useRef } from "react"
+import { useRef, useState } from "react"
 import { Rnd } from "react-rnd"
 
-export default function Sticker({ sticker, onSelect }) {
+export default function Sticker({ sticker, isSelected, onSelect, onDelete }) {
   const [rotation, setRotation] = useState(0)
-  const [isSelected, setIsSelected] = useState(false)
+  const dragStartX = useRef(0)
 
-  const startX = useRef(0)
-  const rotating = useRef(false)
-
-  // ======================
-  // ROTATION CORE
-  // ======================
-  const beginRotate = (clientX) => {
-    rotating.current = true
-    startX.current = clientX
-  }
-
-  const applyRotate = (clientX) => {
-    if (!rotating.current) return
-    const delta = clientX - startX.current
-    setRotation(r => r + delta * 0.4) // 🔧 mobile-friendly sensitivity
-    startX.current = clientX
-  }
-
-  const endRotate = () => {
-    rotating.current = false
-  }
-
-  // ======================
-  // MOUSE HANDLERS
-  // ======================
-  const startRotateMouse = (e) => {
+  const handleRotateStart = (e) => {
     e.preventDefault()
     e.stopPropagation()
-    beginRotate(e.clientX)
-    window.addEventListener("mousemove", rotateMouse)
-    window.addEventListener("mouseup", stopRotateMouse)
+    onSelect(sticker.id)
+    dragStartX.current = e.clientX
+    e.currentTarget.setPointerCapture(e.pointerId)
   }
 
-  const rotateMouse = (e) => applyRotate(e.clientX)
-
-  const stopRotateMouse = () => {
-    endRotate()
-    window.removeEventListener("mousemove", rotateMouse)
-    window.removeEventListener("mouseup", stopRotateMouse)
+  const handleRotateMove = (e) => {
+    if (!e.currentTarget.hasPointerCapture(e.pointerId)) return
+    const delta = e.clientX - dragStartX.current
+    dragStartX.current = e.clientX
+    setRotation(r => r + delta * 0.6)
   }
 
-  // ======================
-  // TOUCH HANDLERS (🔥 NEW)
-  // ======================
-  const startRotateTouch = (e) => {
-    e.preventDefault()
-    e.stopPropagation()
-    beginRotate(e.touches[0].clientX)
-    window.addEventListener("touchmove", rotateTouch, { passive: false })
-    window.addEventListener("touchend", stopRotateTouch)
-  }
-
-  const rotateTouch = (e) => {
-    e.preventDefault()
-    applyRotate(e.touches[0].clientX)
-  }
-
-  const stopRotateTouch = () => {
-    endRotate()
-    window.removeEventListener("touchmove", rotateTouch)
-    window.removeEventListener("touchend", stopRotateTouch)
+  const handleRotateEnd = (e) => {
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId)
+    }
   }
 
   return (
     <Rnd
-  bounds="parent"
-  style={{ pointerEvents: "auto" }}
-  disableDragging={false}  // 🔥 prevents conflict during rotate
-  default={{ x: 100, y: 100, width: 80, height: 80 }}
-  enableResizing
-  onMouseDown={() => {
-    setIsSelected(true)
-    onSelect(sticker.id)
-  }}
-  onResizeStart={() => setIsSelected(true)}
-  onResizeStop={() => setIsSelected(false)}
->
-
+      bounds="parent"
+      style={{ pointerEvents: "auto" }}
+      default={{ x: 100, y: 100, width: 84, height: 84 }}
+      enableResizing
+      onMouseDown={(e) => {
+        e.stopPropagation()
+        onSelect(sticker.id)
+      }}
+      onTouchStart={(e) => {
+        e.stopPropagation()
+        onSelect(sticker.id)
+      }}
+    >
       <div
-  data-sticker-box
-  style={{
-    width: "100%",
-    height: "100%",
-    position: "relative",
-    cursor: "move",
-    transform: `rotate(${rotation}deg)`,
-    border: isSelected ? "2px dashed #FFFFFF" : "none",
-    boxSizing: "border-box",
-    touchAction: "none",
-  }}
->
+        data-sticker-box
+        className={`sticker-box${isSelected ? " selected" : ""}`}
+        style={{ transform: `rotate(${rotation}deg)` }}
+      >
+        <img src={sticker.src} draggable={false} alt="" />
 
-        <img
-          src={sticker.src}
-          draggable={false}
-          alt=""
-          style={{
-            width: "100%",
-            height: "100%",
-            pointerEvents: "none",
-            userSelect: "none",
-          }}
-        />
-
-        {/* 🔄 ROTATE HANDLE */}
-        <div className="export-hide"
-  onMouseDown={startRotateMouse}
-  onTouchStart={(e) => {
-    e.stopPropagation()   // 🔥 STOP RND FROM STEALING TOUCH
-    startRotateTouch(e)
-  }}
-  style={{
-    position: "absolute",
-    top: -22,
-    left: "50%",
-    transform: "translateX(-50%)",
-    width: 20,
-    height: 20,
-    borderRadius: "50%",
-    background: "#FFFFFF",
-    cursor: "grab",
-    touchAction: "none",
-    zIndex: 10,           // 🔥 ABOVE RND
-  }}
-/>
-</div>
+        {isSelected && (
+          <>
+            <button
+              type="button"
+              aria-label="Rotate sticker"
+              className="export-hide sticker-handle sticker-rotate"
+              onPointerDown={handleRotateStart}
+              onPointerMove={handleRotateMove}
+              onPointerUp={handleRotateEnd}
+              onPointerCancel={handleRotateEnd}
+            >
+              ↻
+            </button>
+            <button
+              type="button"
+              aria-label="Delete sticker"
+              className="export-hide sticker-handle sticker-delete"
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation()
+                onDelete(sticker.id)
+              }}
+            >
+              ×
+            </button>
+          </>
+        )}
+      </div>
     </Rnd>
   )
 }

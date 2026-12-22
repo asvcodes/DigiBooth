@@ -1,42 +1,43 @@
-# herBooth
+# SnapStrip
 
-**[Open the photo booth](https://asvcodes.github.io/herBooth/)** · [Run locally](#run-locally) · [Explore the code](#inside-the-app)
+**[Open the photo booth](https://asvcodes.github.io/snapstrip/)** · [Run locally](#run-locally) · [Architecture](#architecture)
 
-Make a three-photo strip in your browser. Pick a backdrop, take photos at your own pace or use a timer, then save the strip as a PNG.
+Create a three-photo strip right in your browser. Pick a backdrop, capture shots manually or with an auto-timer, decorate with draggable/rotatable stickers, and export a 1000×2000 PNG strip.
 
-[![Theme picker showing Sea, Garden, Safari, Starry Sky, White and Snow](themes.png)](https://asvcodes.github.io/herBooth/)
+[![Theme picker showing Sea, Garden, Safari, Starry Sky, White and Snow](themes.png)](https://asvcodes.github.io/snapstrip/)
 
-## Make your first strip
+## How it works
 
-1. **Pick a theme.** Choose **Add Stickers** before taking photos if you want decorations. Opening the editor starts a fresh strip.
-2. **Fill all three frames.** Allow camera access and choose **Capture**, or use **Upload** for an existing image. For a hands-free sequence, set the delay and select **Start Auto**.
-3. **Fine-tune the strip.** Use **Retake** to replace a shot. In the editor, drag stickers into position and resize them to fit.
-4. **Save your photos.** Select **Download Photo Strip** to save the finished design as `photobooth-strip.png`. Download before refreshing or leaving the page.
-
-If the camera preview stays blank, check site permissions and use HTTPS or localhost. If the download asks for more photos, check that every frame is filled.
+1. **Pick a theme.** Choose from six backdrops, each paired with its own sticker pack.
+2. **Fill all three frames.** Allow camera access and click **Start → Capture**, use **Upload** for existing photos, or run **Start Auto** with a 3s, 5s, or custom countdown.
+3. **Decorate.** Tap any sticker to place it on the strip. Drag to move, resize from the corners, rotate with the top handle, or remove with `×` / `Delete`.
+4. **Export.** Click **Download Photo Strip** once all three frames are filled to save `snapstrip.png`.
 
 ## Run locally
 
-Use Node.js 22.12+ and npm.
+Requires Node.js 20+.
 
-~~~sh
-git clone --branch dev https://github.com/asvcodes/herBooth.git
-cd herBooth
+```sh
+git clone https://github.com/asvcodes/snapstrip.git
+cd snapstrip
 npm ci
 npm run dev
-~~~
+```
 
-Open [localhost:5173/herBooth/](http://localhost:5173/herBooth/) or use the port Vite prints. Keep the trailing slash. Vite and React Router both use the /herBooth/ base path.
+Open `http://localhost:5173/snapstrip/`.
 
-Run **npm run lint** for ESLint, **npm run build** to create the production bundle and **npm run preview** to test that bundle locally.
+- `npm run lint` — run ESLint
+- `npm run build` — build production bundle into `dist/`
+- `npm run preview` — preview the production build locally
 
-## Inside the app
+## Architecture
 
-| Component | Responsibility |
+| File | Role |
 | --- | --- |
-| [Theme catalog](src/data/themes.js) | Pairs each backdrop with its sticker collection. |
-| [CameraStrip](src/components/CameraStrip.jsx) | Handles the camera stream, uploads, capture timing and PNG export with html2canvas. |
-| [StickerEditor](src/pages/StickerEditor.jsx) | Manages sticker selection and placement on the strip. |
-| [App](src/App.jsx) | Connects the theme picker, booth and editor with React Router. |
+| [src/data/themes.js](src/data/themes.js) | Loads backdrop themes and sticker packs via `import.meta.glob`. |
+| [src/pages/ThemeSelect.jsx](src/pages/ThemeSelect.jsx) | Theme gallery landing page. |
+| [src/pages/StickerEditor.jsx](src/pages/StickerEditor.jsx) | Responsive sticker tray, keyboard shortcuts, and booth layout. |
+| [src/components/CameraStrip.jsx](src/components/CameraStrip.jsx) | Webcam lifecycle, uploads, auto-capture countdown, and PNG export. |
+| [src/components/Sticker.jsx](src/components/Sticker.jsx) | Draggable, resizable, and rotatable sticker overlay. |
 
-[MIT license](LICENSE)
+[MIT License](LICENSE)

@@ -4,291 +4,227 @@ import Sticker from "./Sticker"
 
 const FRAME_W = 800
 const FRAME_H = 500
+const EXPORT_W = 1000
+const EXPORT_H = 2000
 
 export default function CameraStrip({
   background,
   stickers = [],
+  selectedStickerId = null,
   onSelectSticker,
+  onDeleteSticker,
 }) {
   const videoRef = useRef(null)
   const canvasRef = useRef(null)
-  const fileInputRef = useRef(null)
+  const stripRef = useRef(null)
   const previewRefs = useRef([])
-  const [videoReady, setVideoReady] = useState(false)
+  const fileInputsRef = useRef([])
+  const autoCancelledRef = useRef(false)
 
-
+  const [stream, setStream] = useState(null)
+  const [cameraError, setCameraError] = useState("")
   const [shots, setShots] = useState([null, null, null])
   const [active, setActive] = useState(null)
-  
-  const shotsRef = useRef(shots)
-  // ✅ ADDED (ONLY NEW STATE)
   const [countdown, setCountdown] = useState(null)
-
   const [autoMode, setAutoMode] = useState(false)
   const [delayMode, setDelayMode] = useState("5")
   const [customDelay, setCustomDelay] = useState("")
-  
+
   useEffect(() => {
+    let activeStream = null
+    let cancelled = false
+
     async function startCamera() {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: true,
-        audio: false,
-      })
-      const video = videoRef.current
-      video.srcObject = stream
-      video.onloadedmetadata = () => video.play()
+      if (!navigator.mediaDevices?.getUserMedia) {
+        setCameraError("Camera unavailable here. You can still upload photos.")
+        return
+      }
+      try {
+        activeStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false })
+        if (cancelled) {
+          activeStream.getTracks().forEach(track => track.stop())
+          return
+        }
+        setStream(activeStream)
+        if (videoRef.current) {
+          videoRef.current.srcObject = activeStream
+          videoRef.current.play().catch(() => {})
+        }
+      } catch {
+        if (!cancelled) {
+          setCameraError("Camera permission denied. Use Upload or allow camera access.")
+        }
+      }
     }
+
     startCamera()
+    return () => {
+      cancelled = true
+      autoCancelledRef.current = true
+      activeStream?.getTracks().forEach(track => track.stop())
+    }
   }, [])
 
   useEffect(() => {
-  shotsRef.current = shots
-}, [shots])
+    if (!stream) return
+    previewRefs.current.forEach(el => {
+      if (el && el.srcObject !== stream) {
+        el.srcObject = stream
+      }
+    })
+  }, [stream])
 
-useEffect(() => {
-  previewRefs.current.forEach(v => {
-    if (v && videoRef.current?.srcObject) {
-      v.srcObject = videoRef.current.srcObject
-    }
-  })
-  
-}, [videoRef.current?.srcObject])
-  
-
-
-  const stripRef = useRef(null)
+  const filledCount = shots.filter(Boolean).length
 
   const capture = (index) => {
     const video = videoRef.current
-    if (!video.videoWidth) return
-
     const canvas = canvasRef.current
-    const ctx = canvas.getContext("2d")
+    if (!video?.videoWidth || !canvas) return
 
+    const ctx = canvas.getContext("2d")
     canvas.width = FRAME_W
     canvas.height = FRAME_H
 
-    const vr = video.videoWidth / video.videoHeight
-    const fr = FRAME_W / FRAME_H
+    const videoRatio = video.videoWidth / video.videoHeight
+    const frameRatio = FRAME_W / FRAME_H
+    let sx = 0
+    let sy = 0
+    let sw = video.videoWidth
+    let sh = video.videoHeight
 
-    let sx, sy, sw, sh
-    if (vr > fr) {
-      sh = video.videoHeight
-      sw = sh * fr
+    if (videoRatio > frameRatio) {
+      sw = sh * frameRatio
       sx = (video.videoWidth - sw) / 2
-      sy = 0
     } else {
-      sw = video.videoWidth
-      sh = sw / fr
-      sx = 0
+      sh = sw / frameRatio
       sy = (video.videoHeight - sh) / 2
     }
 
     ctx.save()
-    // mirror horizontally
     ctx.translate(FRAME_W, 0)
     ctx.scale(-1, 1)
     ctx.drawImage(video, sx, sy, sw, sh, 0, 0, FRAME_W, FRAME_H)
     ctx.restore()
 
-    setShots(p => {
-      const c = [...p]
-      c[index] = canvas.toDataURL("image/png")
-      return c
-    })
-
+    const dataUrl = canvas.toDataURL("image/png")
+    setShots(prev => prev.map((item, i) => (i === index ? dataUrl : item)))
     setActive(null)
   }
 
-  const retake = (i) => {
-    setShots(p => {
-      const c = [...p]
-      c[i] = null
-      return c
-    })
-    setActive(i)
+  const retake = (index) => {
+    setShots(prev => prev.map((item, i) => (i === index ? null : item)))
+    setActive(index)
   }
 
-  const upload = (i, file) => {
-    const r = new FileReader()
-    r.onload = () => {
-      setShots(p => {
-        const c = [...p]
-        c[i] = r.result
-        return c
-      })
+  const upload = (index, file) => {
+    if (!file) return
+    const reader = new FileReader()
+    reader.onload = () => {
+      setShots(prev => prev.map((item, i) => (i === index ? reader.result : item)))
       setActive(null)
     }
-    r.readAsDataURL(file)
+    reader.readAsDataURL(file)
   }
 
-  const startAutoCapture = async () => {
-    if (autoMode) return
+  const waitSeconds = (seconds) =>
+    new Promise(resolve => {
+      let remaining = seconds
+      setCountdown(remaining)
+      const timer = setInterval(() => {
+        if (autoCancelledRef.current) {
+          clearInterval(timer)
+          setCountdown(null)
+          resolve(false)
+          return
+        }
+        remaining -= 1
+        if (remaining <= 0) {
+          clearInterval(timer)
+          setCountdown(null)
+          resolve(true)
+        } else {
+          setCountdown(remaining)
+        }
+      }, 1000)
+    })
 
+  const startAutoCapture = async () => {
+    if (autoMode || !stream) return
+    autoCancelledRef.current = false
     setAutoMode(true)
 
-    const delay =
-      delayMode === "custom"
-        ? Number(customDelay) || 3
-        : Number(delayMode)
+    const delay = Math.max(1, delayMode === "custom" ? Number(customDelay) || 3 : Number(delayMode))
 
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 3; i += 1) {
+      if (autoCancelledRef.current) break
       setActive(i)
-
-      let t = delay
-      setCountdown(t)
-
-      await new Promise(resolve => {
-        const interval = setInterval(() => {
-          t--
-          if (t === 0) {
-            clearInterval(interval)
-            setCountdown(null)
-            resolve()
-          } else {
-            setCountdown(t)
-          }
-        }, 1000)
-      })
-
+      const completed = await waitSeconds(delay)
+      if (!completed || autoCancelledRef.current) break
       capture(i)
     }
 
     setActive(null)
+    setCountdown(null)
     setAutoMode(false)
   }
 
+  const cancelAutoCapture = () => {
+    autoCancelledRef.current = true
+  }
+
   const downloadStrip = async () => {
-    if (shots.some(s => !s)) {
-      alert("Please capture all 3 photos first")
-      return
-    }
+    if (filledCount < 3 || !stripRef.current) return
 
+    onSelectSticker?.(null)
     const el = stripRef.current
-    if (!el) return
-
-    // remove selection borders temporarily
-    const selectedBoxes = el.querySelectorAll("[data-sticker-box]")
-    selectedBoxes.forEach(box => {
-      box.dataset.prevBorder = box.style.border
-      box.style.border = "none"
-    })
-
-    const canvas = await html2canvas(el, {
+    const rendered = await html2canvas(el, {
       useCORS: true,
       backgroundColor: null,
       scale: 3,
       scrollX: 0,
       scrollY: 0,
-      x: 0,
-      y: 0,
       width: el.offsetWidth,
       height: el.offsetHeight,
-      ignoreElements: (el) =>
-        el.classList?.contains("export-hide"),
+      ignoreElements: node => node.classList?.contains("export-hide"),
     })
 
-    selectedBoxes.forEach(box => {
-      box.style.border = box.dataset.prevBorder || ""
-      delete box.dataset.prevBorder
-    })
-
-    const outputCanvas = document.createElement("canvas")
-    outputCanvas.width = 1000
-    outputCanvas.height = 2000
-    const ctx = outputCanvas.getContext("2d")
+    const output = document.createElement("canvas")
+    output.width = EXPORT_W
+    output.height = EXPORT_H
+    const ctx = output.getContext("2d")
     if (ctx) {
       ctx.imageSmoothingEnabled = true
       ctx.imageSmoothingQuality = "high"
-      ctx.drawImage(canvas, 0, 0, 1000, 2000)
+      ctx.drawImage(rendered, 0, 0, EXPORT_W, EXPORT_H)
     }
 
-    const exportCanvas = ctx ? outputCanvas : canvas
-
-    exportCanvas.toBlob(blob => {
+    ;(ctx ? output : rendered).toBlob(blob => {
       if (!blob) return
-      const a = document.createElement("a")
-      a.href = URL.createObjectURL(blob)
-      a.download = "photobooth-strip.png"
-      a.click()
-      URL.revokeObjectURL(a.href)
+      const link = document.createElement("a")
+      link.href = URL.createObjectURL(blob)
+      link.download = "snapstrip.png"
+      link.click()
+      URL.revokeObjectURL(link.href)
     })
   }
 
   return (
-    <div
-      style={{
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        width: "100%",
-        padding: "20px 10px 40px",
-        boxSizing: "border-box",
-      }}
-    >
-      <video
-        ref={videoRef}
-        onLoadedMetadata={() => setVideoReady(true)}
-        autoPlay
-        playsInline
-        muted
-        style={{
-          position: "absolute",
-          width: 0,
-          height: 0,
-          overflow: "hidden",
-        }}
-      />
+    <div className="strip-shell">
+      <video ref={videoRef} autoPlay playsInline muted hidden />
 
-      {/* TOP CONTROLS TOOLBAR (OUTSIDE PHOTO STRIP CARD) */}
-      <div
-        data-html2canvas-ignore
-        style={{
-          display: "flex",
-          flexDirection: "column",
-          alignItems: "center",
-          gap: 12,
-          marginBottom: 24,
-          zIndex: 10,
-        }}
-      >
-        {/* DOWNLOAD BUTTON */}
+      <div data-html2canvas-ignore className="strip-toolbar">
         <button
+          type="button"
+          className="btn-primary"
+          disabled={filledCount < 3}
           onClick={downloadStrip}
-          style={{
-            padding: "14px 28px",
-            fontSize: 18,
-            fontWeight: "bold",
-            background: "#2563eb",
-            color: "#fff",
-            border: "none",
-            borderRadius: 8,
-            cursor: "pointer",
-            boxShadow: "0 4px 12px rgba(37, 99, 235, 0.3)",
-          }}
         >
-          Download Photo Strip
+          {filledCount < 3 ? `Download Strip (${filledCount}/3)` : "Download Photo Strip"}
         </button>
 
-        {/* AUTO CONTROLS */}
-        <div
-          style={{
-            padding: "10px 16px",
-            background: "rgba(128, 223, 199, 0.95)",
-            borderRadius: 8,
-            display: "flex",
-            alignItems: "center",
-            gap: 12,
-          }}
-        >
-          <span style={{ fontWeight: 600, color: "#111" }}>Auto Capture</span>
-
-          <select
-            value={delayMode}
-            onChange={e => setDelayMode(e.target.value)}
-            disabled={autoMode}
-            style={{ padding: "4px 8px", borderRadius: 4 }}
-          >
+        <div className="auto-bar">
+          <span>Auto Capture</span>
+          <select value={delayMode} onChange={e => setDelayMode(e.target.value)} disabled={autoMode}>
             <option value="3">3 sec</option>
             <option value="5">5 sec</option>
             <option value="custom">Custom</option>
@@ -297,274 +233,133 @@ useEffect(() => {
           {delayMode === "custom" && (
             <input
               type="number"
+              min="1"
+              max="30"
               value={customDelay}
               onChange={e => setCustomDelay(e.target.value)}
               placeholder="sec"
-              style={{ width: 60, padding: "4px 8px", borderRadius: 4 }}
+              disabled={autoMode}
             />
           )}
 
-          <button
-            onClick={startAutoCapture}
-            disabled={autoMode}
-            style={{
-              background: "#059669",
-              color: "#fff",
-              border: "none",
-              padding: "6px 14px",
-              borderRadius: 6,
-              cursor: "pointer",
-            }}
-          >
-            Start Auto
-          </button>
+          {autoMode ? (
+            <button type="button" className="btn-cancel" onClick={cancelAutoCapture}>
+              Cancel
+            </button>
+          ) : (
+            <button type="button" className="btn-auto" disabled={!stream} onClick={startAutoCapture}>
+              Start Auto
+            </button>
+          )}
         </div>
+
+        {cameraError && <p className="camera-notice">{cameraError}</p>}
       </div>
 
-      {/* PHOTO STRIP CARD (1:2 ASPECT RATIO TARGET FOR EXPORT) */}
       <div
         ref={stripRef}
         id="sticker-canvas"
-        style={{
-          position: "relative",
-          width: "100%",
-          maxWidth: 450,
-          height: 900,
-          borderRadius: 16,
-          boxShadow: "0 12px 36px rgba(0, 0, 0, 0.35)",
-          overflow: "hidden",
-          boxSizing: "border-box",
-          paddingTop: 25,
-          paddingBottom: 56.25,
-          paddingLeft: 20,
-          paddingRight: 20,
-          display: "flex",
-          flexDirection: "column",
-          gap: 20,
-          margin: "0 auto",
-        }}
+        className="strip-card"
+        onMouseDown={() => onSelectSticker?.(null)}
       >
-        {/* THEME BACKGROUND IMAGE */}
-        <div
-          style={{
-            position: "absolute",
-            inset: 0,
-            backgroundImage: `url(${background})`,
-            backgroundSize: "cover",
-            backgroundPosition: "center",
-            zIndex: 0,
-            pointerEvents: "none",
-          }}
-        />
+        <div className="strip-bg" style={{ backgroundImage: `url(${background})` }} />
 
-        {/* 3 PHOTO FRAMES */}
         {shots.map((shot, i) => (
-          <div
-            key={i}
-            style={{
-              position: "relative",
-              zIndex: 1,
-              width: "100%",
-              aspectRatio: `${FRAME_W} / ${FRAME_H}`,
-              background: "#fff",
-              borderRadius: 8,
-              overflow: "hidden",
-              boxShadow: "0 2px 8px rgba(0, 0, 0, 0.15)",
-            }}
-          >
-            {/* PREVIEW VIDEO */}
+          <div key={i} className="photo-frame">
             <video
               autoPlay
               playsInline
               muted
-              ref={el => (previewRefs.current[i] = el)}
-              style={{
-                position: "absolute",
-                inset: 0,
-                width: "100%",
-                height: "100%",
-                objectFit: "cover",
-                transform: "scaleX(-1)",
-                opacity: active === i ? 1 : 0,
-                transition: "opacity 0.15s linear",
+              ref={el => {
+                previewRefs.current[i] = el
               }}
+              className="frame-media frame-video"
+              style={{ opacity: active === i ? 1 : 0 }}
             />
 
-            {/* CAPTURED IMAGE */}
             {shot && (
               <img
                 src={shot}
-                alt=""
-                style={{
-                  position: "absolute",
-                  inset: 0,
-                  width: "100%",
-                  height: "100%",
-                  objectFit: "cover",
-                  opacity: active === i ? 0 : 1,
-                  transition: "opacity 0.15s linear",
-                }}
+                alt={`Captured frame ${i + 1}`}
+                className="frame-media"
+                style={{ opacity: active === i ? 0 : 1 }}
               />
             )}
 
-            {/* EMPTY STATE */}
-            {!shot && active !== i && (
-              <div
-                style={{
-                  position: "absolute",
-                  inset: 0,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  color: "#9ca3af",
-                  fontWeight: 600,
-                  fontSize: 16,
-                }}
-              >
-                Empty
-              </div>
-            )}
+            {!shot && active !== i && <div className="frame-empty">Frame {i + 1}</div>}
 
-            {/* COUNTDOWN OVERLAY */}
-            {active === i && (
-              <div
-                style={{
-                  position: "absolute",
-                  inset: 0,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  fontSize: 72,
-                  fontWeight: 800,
-                  color: "#fff",
-                  background: "rgba(0,0,0,0.5)",
-                  pointerEvents: "none",
-                  zIndex: 20,
-                  opacity: countdown ? 1 : 0,
-                  transition: "opacity 0.2s ease",
-                }}
-              >
-                {countdown}
-              </div>
-            )}
+            {active === i && countdown && <div className="frame-countdown">{countdown}</div>}
 
-            {/* ACTION BUTTONS OVERLAY (HIDDEN ON EXPORT) */}
-            <div
-              data-html2canvas-ignore
-              style={{
-                position: "absolute",
-                bottom: 10,
-                left: "50%",
-                transform: "translateX(-50%)",
-                display: "flex",
-                gap: 8,
-                zIndex: 25,
-                pointerEvents: "auto",
-                background: "rgba(0, 0, 0, 0.55)",
-                backdropFilter: "blur(4px)",
-                padding: "4px 8px",
-                borderRadius: 8,
-              }}
-            >
+            <div data-html2canvas-ignore className="frame-actions">
               {!shot && active !== i && (
-                <button
-                  style={{
-                    background: "#2563eb",
-                    color: "#fff",
-                    border: "none",
-                    padding: "6px 12px",
-                    borderRadius: 6,
-                    fontSize: 13,
-                    fontWeight: 600,
-                    cursor: "pointer",
-                  }}
-                  onClick={() => setActive(i)}
-                >
-                  Start
-                </button>
+                <>
+                  {stream && (
+                    <button type="button" className="btn-sm btn-capture" onClick={() => setActive(i)}>
+                      Start
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="btn-sm btn-upload"
+                    onClick={() => fileInputsRef.current[i]?.click()}
+                  >
+                    Upload
+                  </button>
+                </>
               )}
 
               {active === i && (
                 <>
                   <button
-                    style={{
-                      background: "#2563eb",
-                      color: "#fff",
-                      border: "none",
-                      padding: "6px 12px",
-                      borderRadius: 6,
-                      fontSize: 13,
-                      fontWeight: 600,
-                      cursor: "pointer",
-                    }}
-                    disabled={!videoReady}
+                    type="button"
+                    className="btn-sm btn-capture"
+                    disabled={!stream}
                     onClick={() => capture(i)}
                   >
                     Capture
                   </button>
-
                   <button
-                    style={{
-                      background: "#4b5563",
-                      color: "#fff",
-                      border: "none",
-                      padding: "6px 12px",
-                      borderRadius: 6,
-                      fontSize: 13,
-                      fontWeight: 600,
-                      cursor: "pointer",
-                    }}
-                    onClick={() => fileInputRef.current.click()}
+                    type="button"
+                    className="btn-sm btn-upload"
+                    onClick={() => fileInputsRef.current[i]?.click()}
                   >
                     Upload
                   </button>
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept="image/*"
-                    hidden
-                    onChange={e => upload(i, e.target.files[0])}
-                  />
                 </>
               )}
 
               {shot && active !== i && (
-                <button
-                  style={{
-                    background: "#ea580c",
-                    color: "#fff",
-                    border: "none",
-                    padding: "6px 12px",
-                    borderRadius: 6,
-                    fontSize: 13,
-                    fontWeight: 600,
-                    cursor: "pointer",
-                  }}
-                  onClick={() => retake(i)}
-                >
+                <button type="button" className="btn-sm btn-retake" onClick={() => retake(i)}>
                   Retake
                 </button>
               )}
+
+              <input
+                ref={el => {
+                  fileInputsRef.current[i] = el
+                }}
+                type="file"
+                accept="image/*"
+                hidden
+                onChange={e => {
+                  upload(i, e.target.files?.[0])
+                  e.target.value = ""
+                }}
+              />
             </div>
           </div>
         ))}
 
         <canvas ref={canvasRef} hidden />
 
-        {/* GLOBAL STICKERS (RELATIVE TO PHOTO STRIP CARD) */}
-        <div
-          style={{
-            position: "absolute",
-            inset: 0,
-            zIndex: 30,
-            pointerEvents: "none",
-          }}
-        >
+        <div className="sticker-layer">
           {stickers.map(sticker => (
             <Sticker
               key={sticker.id}
               sticker={sticker}
+              isSelected={sticker.id === selectedStickerId}
               onSelect={onSelectSticker}
+              onDelete={onDeleteSticker}
             />
           ))}
         </div>

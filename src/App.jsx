@@ -1,20 +1,21 @@
 import { useEffect } from "react"
-import { BrowserRouter, Routes, Route, useNavigate } from "react-router-dom"
+import { BrowserRouter, Navigate, Route, Routes, useNavigate } from "react-router-dom"
 import ThemeSelect from "./pages/ThemeSelect"
-import Booth from "./pages/Booth"
 import StickerEditor from "./pages/StickerEditor"
 
-const BASENAME = "/herBooth"
+const BASENAME = import.meta.env.BASE_URL.replace(/\/$/, "")
 
 function DeepLinkRestore() {
   const navigate = useNavigate()
+
   useEffect(() => {
     const redirect = sessionStorage.getItem("redirect")
-    if (redirect) {
-      sessionStorage.removeItem("redirect")
-      navigate(redirect, { replace: true })
-    }
+    if (!redirect) return
+    sessionStorage.removeItem("redirect")
+    const path = redirect.startsWith(BASENAME) ? redirect.slice(BASENAME.length) || "/" : redirect
+    navigate(path, { replace: true })
   }, [navigate])
+
   return null
 }
 
@@ -23,12 +24,10 @@ export default function App() {
     <BrowserRouter basename={BASENAME}>
       <DeepLinkRestore />
       <Routes>
-        {/* Theme selection page */}
         <Route path="/" element={<ThemeSelect />} />
-
-        {/* Booth page with selected theme */}
-        <Route path="/booth/:theme" element={<Booth />} />
+        <Route path="/booth/:theme" element={<StickerEditor />} />
         <Route path="/booth/:theme/stickers" element={<StickerEditor />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>
   )

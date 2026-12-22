@@ -202,7 +202,7 @@ export default function CameraStrip({
       if (!blob) return
       const link = document.createElement("a")
       link.href = URL.createObjectURL(blob)
-      link.download = "snapstrip.png"
+      link.download = "digibooth-strip.png"
       link.click()
       URL.revokeObjectURL(link.href)
     })

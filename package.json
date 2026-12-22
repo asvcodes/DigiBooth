@@ -1,9 +1,9 @@
 {
-  "name": "snapstrip",
+  "name": "digibooth",
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "homepage": "https://asvcodes.github.io/snapstrip",
+  "homepage": "https://asvcodes.github.io/digibooth",
   "scripts": {
     "dev": "vite",
     "build": "vite build",

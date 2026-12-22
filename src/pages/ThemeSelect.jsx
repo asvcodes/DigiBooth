@@ -7,7 +7,7 @@ export default function ThemeSelect() {
 
   return (
     <main className="theme-page">
-      <h1 className="theme-title">SnapStrip</h1>
+      <h1 className="theme-title">DigiBooth</h1>
 
       <div className="theme-grid">
         {themes.map(theme => (

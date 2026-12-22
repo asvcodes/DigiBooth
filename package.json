@@ -3,7 +3,7 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "homepage": "https://asvcodes.github.io/digibooth",
+  "homepage": "https://asvcodes.github.io/DigiBooth",
   "scripts": {
     "dev": "vite",
     "build": "vite build",

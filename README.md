@@ -1,10 +1,10 @@
 # DigiBooth
 
-**[Open the photo booth](https://asvcodes.github.io/digibooth/)** · [Run locally](#run-locally) · [Architecture](#architecture)
+**[Open the photo booth](https://asvcodes.github.io/DigiBooth/)** · [Run locally](#run-locally) · [Architecture](#architecture)
 
 Create a three-photo strip right in your browser. Pick a backdrop, capture shots manually or with an auto-timer, decorate with draggable/rotatable stickers, and export a 1000×2000 PNG strip.
 
-[![Theme picker showing Sea, Garden, Safari, Starry Sky, White and Snow](themes.png)](https://asvcodes.github.io/digibooth/)
+[![Theme picker showing Sea, Garden, Safari, Starry Sky, White and Snow](themes.png)](https://asvcodes.github.io/DigiBooth/)
 
 ## How it works
 
@@ -18,13 +18,13 @@ Create a three-photo strip right in your browser. Pick a backdrop, capture shots
 Requires Node.js 20+.
 
 ```sh
-git clone https://github.com/asvcodes/digibooth.git
-cd digibooth
+git clone https://github.com/asvcodes/DigiBooth.git
+cd DigiBooth
 npm ci
 npm run dev
 ```
 
-Open `http://localhost:5173/digibooth/`.
+Open `http://localhost:5173/DigiBooth/`.
 
 - `npm run lint` — run ESLint
 - `npm run build` — build production bundle into `dist/`
